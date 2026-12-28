@@ -175,7 +175,8 @@ PATTERN_ONE = re.compile(
 PATTERN_UNITLESS = re.compile(
     rf"(?<![A-Z0-9])"
     rf"({NUMBER})\s*X\s*({NUMBER})"
-    rf"(?!\s*X)"
+    rf"(?:\s*X\s*({NUMBER}))?"
+    rf"(?![A-Z0-9])"
 )
 
 # NO SIZE
