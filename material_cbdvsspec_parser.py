@@ -1,5 +1,7 @@
+from pydoc import text
 import re
 from pathlib import Path
+from unittest import result
 from openpyxl import load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
@@ -182,6 +184,12 @@ PATTERN_NO_SIZE = re.compile(
     re.IGNORECASE
 )
 
+LACE_LENGTH_PATTERN = re.compile(
+    r'(\d+(?:\.\d+)?)\s*(CM|MM|YRD|YD|IN|MTR|M|")(?=\s|$|-)',
+    re.IGNORECASE
+)
+
+
 # # THICKNESS ONLY
 # THICKNESS_ONLY_PATTERN = re.compile(
 #     r'\b(\d+(?:\.\d+)?)\s*MM\b',
@@ -256,6 +264,53 @@ def parse_description(description, uom):
         "pattern": "NO_SIZE",
         "note": "Tidak dapat menemukan informasi dimensi."
     }
+
+    # --------------------------------------------------------
+    # PRIORITAS: LACE LENGTH
+    # --------------------------------------------------------
+    lace_match = None
+    lace_segments = []
+
+    if re.search(r'\bLACE\b', text, re.IGNORECASE):
+
+        lace_segments = re.split(r'\s+-\s+', text)
+
+    # Cari Length dari segment setelah nama material
+    for segment in lace_segments[1:]:
+
+        if re.fullmatch(r'N/?A', segment.strip(), re.IGNORECASE):
+            continue
+
+        lace_match = LACE_LENGTH_PATTERN.search(segment)
+
+        if lace_match:
+            break
+
+    if lace_match:
+        value = float(lace_match.group(1))
+        unit = lace_match.group(2).upper()
+
+        unit_mapping = {
+            "CM": "CM",
+            "M": "M",
+            "MTR": "M",
+            "YRD": "YD",
+            "YD": "YD",
+            "IN": "IN",
+            '"': "IN"
+        }
+
+        result.update({
+            "width": None,
+            "width_unit": None,
+            "length": value,
+            "length_unit": unit_mapping[unit],
+            "status": "NEEDS_REVIEW",
+            "pattern": "LACE_LENGTH_PRIORITY",
+            "note": "LACE detected. Length extracted from material dimension segment. Requires review."
+        })
+
+        return result
     
     # #--------------------------------------------------------
     # # PRIORITAS 0.5: THICKNESS ONLY
