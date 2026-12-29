@@ -615,9 +615,9 @@ def parse_description(description, uom):
     return result
 
 
-# ============================================================
-# 8. PROSES EXCEL
-# ============================================================
+    # ============================================================
+    # 8. PROSES EXCEL
+    # ============================================================
 
 def process_excel():
 
@@ -631,7 +631,10 @@ def process_excel():
 
     sheet = workbook.active
 
-    # Cari kolom Description dan UOM
+    # --------------------------------------------------------
+    # Cari kolom input
+    # --------------------------------------------------------
+
     headers = {}
 
     for cell in sheet[1]:
@@ -640,28 +643,38 @@ def process_excel():
 
             headers[str(cell.value).strip().upper()] = cell.column
 
+    if "ACTUAL DIMENSION CBD" not in headers:
+        raise ValueError("Kolom Actual Dimension CBD tidak ditemukan.")
+
     if "DESCRIPTION" not in headers:
         raise ValueError("Kolom Description tidak ditemukan.")
 
     if "UOM" not in headers:
         raise ValueError("Kolom UOM tidak ditemukan.")
 
+    actual_dimension_col = headers["ACTUAL DIMENSION CBD"]
     description_col = headers["DESCRIPTION"]
     uom_col = headers["UOM"]
 
+    # --------------------------------------------------------
     # Header hasil parsing
+    # --------------------------------------------------------
+
     output_headers = [
-    "Parser Width",
-    "Parser Width UOM",
-    "Parser Length",
-    "Parser Length UOM",
-    "Parser Thickness",
-    "Parser Thickness UOM",
-    "Parser Final Dimension",
-    "Parser Status",
-    "Detected Pattern",
-    "Parser Note"
-]
+        "Parser Width",
+        "Parser Width UOM",
+        "Parser Length",
+        "Parser Length UOM",
+        "Parser Thickness",
+        "Parser Thickness UOM",
+        "Parser Final Dimension",
+        "Parser Status",
+        "Detected Pattern",
+        "Parser Note"
+    ]
+
+    # Input sekarang terdiri dari 3 kolom (A-C).
+    # Hasil parsing dimulai dari kolom D.
 
     start_col = sheet.max_column + 1
 
@@ -689,8 +702,30 @@ def process_excel():
             vertical="center"
         )
 
+    # --------------------------------------------------------
+    # Satuan langsung dari Actual Dimension CBD
+    # --------------------------------------------------------
+
+    direct_units = {
+        "CM",
+        "KG",
+        "M",
+        "YD",
+        "PR",
+        "EA",
+        "INCH"
+    }
+
+    # --------------------------------------------------------
     # Proses setiap baris
+    # --------------------------------------------------------
+
     for row in range(2, sheet.max_row + 1):
+
+        actual_dimension_cbd = sheet.cell(
+            row=row,
+            column=actual_dimension_col
+        ).value
 
         description = sheet.cell(
             row=row,
@@ -702,8 +737,42 @@ def process_excel():
             column=uom_col
         ).value
 
-        parsed = parse_description(description, uom)
-        final_dimension = format_final_dimension(parsed)
+        # ----------------------------------------------------
+        # PRIORITAS 1:
+        # Periksa Actual Dimension CBD terlebih dahulu.
+        # ----------------------------------------------------
+
+        cbd_value = str(actual_dimension_cbd or "").strip()
+
+        if cbd_value.upper() in direct_units:
+
+            parsed = empty_result()
+
+            parsed.update({
+                "status": "PARSED",
+                "pattern": "CBD_DIRECT_UNIT",
+                "note": (
+                    "Actual Dimension CBD berisi satuan langsung. "
+                    "Nilai digunakan tanpa parsing Description."
+                )
+            })
+
+            final_dimension = cbd_value
+
+        else:
+
+            # ------------------------------------------------
+            # PRIORITAS 2:
+            # Jika bukan satuan langsung, jalankan parser lama.
+            # ------------------------------------------------
+
+            parsed = parse_description(description, uom)
+
+            final_dimension = format_final_dimension(parsed)
+
+        # ----------------------------------------------------
+        # Susun hasil parsing
+        # ----------------------------------------------------
 
         values = [
             parsed["width"],
@@ -719,9 +788,7 @@ def process_excel():
 
             parsed["status"],
             parsed["pattern"],
-            parsed["note"],
-
-            
+            parsed["note"]
         ]
 
         for index, value in enumerate(values):
@@ -737,7 +804,10 @@ def process_excel():
                 wrap_text=True
             )
 
+        # ----------------------------------------------------
         # Warna status
+        # ----------------------------------------------------
+
         status_cell = sheet.cell(
             row=row,
             column=start_col + 7
@@ -764,13 +834,19 @@ def process_excel():
                 fgColor="FFC7CE"
             )
 
+    # --------------------------------------------------------
     # Tampilan Excel
+    # --------------------------------------------------------
+
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = sheet.dimensions
 
     sheet.row_dimensions[1].height = 30
 
-    widths = [15, 18, 15, 18, 18, 20, 20, 35, 60,35]
+    widths = [
+        15, 18, 15, 18, 18,
+        20, 20, 35, 60, 35
+    ]
 
     for index, width in enumerate(widths):
 
@@ -778,7 +854,10 @@ def process_excel():
 
         sheet.column_dimensions[column_letter].width = width
 
+    # --------------------------------------------------------
     # Simpan output
+    # --------------------------------------------------------
+
     OUTPUT_FILE.parent.mkdir(
         parents=True,
         exist_ok=True
@@ -795,7 +874,6 @@ def process_excel():
 
     print("=" * 50)
 
-
 # ============================================================
 # 9. EXECUTION
 # ============================================================
@@ -805,6 +883,11 @@ if __name__ == "__main__":
     try:
 
         process_excel()
+
+    except PermissionError:
+
+        print("TERJADI ERROR:")
+        print("File Excel sedang dibuka. Tutup terlebih dahulu.")
 
     except Exception as error:
 
