@@ -838,7 +838,12 @@ def process_excel():
     # Tampilan Excel
     # --------------------------------------------------------
 
-    sheet.freeze_panes = "A2"
+    sheet.sheet_view.topLeftCell = "A1"
+
+    for selection in sheet.sheet_view.selection:
+        selection.activeCell = "A1"
+        selection.sqref = "A1"
+
     sheet.auto_filter.ref = sheet.dimensions
 
     sheet.row_dimensions[1].height = 30
